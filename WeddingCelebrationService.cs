@@ -12,7 +12,8 @@ namespace WeddingTime
     internal static class WeddingCelebrationService
     {
         private const string LevelUpRpcName = "WeddingBondLevelUp";
-        private static readonly FieldInfo FireworksEffectsField = AccessTools.Field(typeof(Fireplace), "m_fireworksEffects");
+        private static readonly FieldInfo FireworksEffectsField = AccessTools.Field(typeof(Fireplace), "m_fireworkItemList");
+        private static readonly FieldInfo FireworkItemEffectsField = AccessTools.Field(typeof(Fireplace).Assembly.GetType("FireworkItem"), "m_fireworksEffects");
         private static readonly string[] FireworksPrefabNames = { "piece_firepit", "piece_firepit_iron", "fire_pit" };
         private static CustomRPC _levelUpRpc;
         private static object _fireworksEffects;
@@ -87,6 +88,18 @@ namespace WeddingTime
             Plugin.ModLogger.LogInfo($"Announced Wedding Bond level {level} for {firstName} and {secondName}.");
         }
 
+        private static object FindFireworksEffects(Fireplace fireplace)
+        {
+            if (fireplace == null || FireworksEffectsField == null || FireworkItemEffectsField == null) return null;
+            if (!(FireworksEffectsField.GetValue(fireplace) is IEnumerable items)) return null;
+            foreach (var item in items)
+            {
+                var effects = item != null ? FireworkItemEffectsField.GetValue(item) : null;
+                if (effects != null) return effects;
+            }
+            return null;
+        }
+
         private static void CreateFireworks(Vector3 position)
         {
             try
@@ -97,13 +110,24 @@ namespace WeddingTime
                     {
                         var fireplacePrefab = PrefabManager.Instance.GetPrefab(prefabName);
                         var fireplace = fireplacePrefab != null ? fireplacePrefab.GetComponent<Fireplace>() : null;
-                        var effects = fireplace != null && FireworksEffectsField != null
-                            ? FireworksEffectsField.GetValue(fireplace)
-                            : null;
+                        var effects = FindFireworksEffects(fireplace);
                         if (effects == null) continue;
 
                         _fireworksEffects = effects;
                         Plugin.ModLogger.LogInfo($"Loaded vanilla fireplace fireworks effects from '{prefabName}'.");
+                        break;
+                    }
+                }
+
+                if (_fireworksEffects == null && ZNetScene.instance != null)
+                {
+                    foreach (var prefab in ZNetScene.instance.m_prefabs)
+                    {
+                        var effects = prefab != null ? FindFireworksEffects(prefab.GetComponent<Fireplace>()) : null;
+                        if (effects == null) continue;
+
+                        _fireworksEffects = effects;
+                        Plugin.ModLogger.LogInfo($"Loaded vanilla fireplace fireworks effects from '{prefab.name}'.");
                         break;
                     }
                 }
